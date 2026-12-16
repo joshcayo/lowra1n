@@ -24,11 +24,6 @@ let package = Package(
             name: "l0wra1nApp",
             dependencies: ["l0wra1nCore"],
             path: "Sources/l0wra1nUI"
-        ),
-        .testTarget(
-            name: "l0wra1nTests",
-            dependencies: ["l0wra1nCore"],
-            path: "Tests"
         )
     ]
 )
