@@ -167,6 +167,133 @@ public final class SpringBoardFS: Sendable {
         try data.write(to: destURL, options: .atomic)
     }
 
+    // MARK: - GoldenNugget-Style Wallpaper Operations (SBWallpaperController)
+
+    /// Wallpaper target enum
+    public enum WallpaperTarget: Int, Sendable {
+        case lock = 0
+        case home = 1
+        case both = 2
+    }
+
+    /// Wallpaper type enum
+    public enum WallpaperType: Sendable {
+        case staticImage(Data)
+        case livePhoto(imageData: Data, videoData: Data)
+        case video(Data)
+    }
+
+    /// Wallpaper options
+    public struct WallpaperOptions: Sendable {
+        public var perspectiveZoom: Bool = true
+        public var darkModeVariant: Data? = nil
+        public var depthEffect: Bool = false
+
+        public init(perspectiveZoom: Bool = true, darkModeVariant: Data? = nil, depthEffect: Bool = false) {
+            self.perspectiveZoom = perspectiveZoom
+            self.darkModeVariant = darkModeVariant
+            self.depthEffect = depthEffect
+        }
+
+        fileprivate var nsDictionary: NSDictionary {
+            var dict: [String: Any] = [
+                kWallpaperOptionPerspectiveZoom: perspectiveZoom,
+                kWallpaperOptionIsDepthEffect: depthEffect
+            ]
+            if let dark = darkModeVariant {
+                dict[kWallpaperOptionDarkModeVariant] = dark
+            }
+            return dict as NSDictionary
+        }
+    }
+
+    /// Set wallpaper using GoldenNugget-style SBWallpaperController
+    /// Supports static, Live Photo, and video wallpapers
+    public func setWallpaper(_ type: WallpaperType,
+                             target: WallpaperTarget = .both,
+                             options: WallpaperOptions = WallpaperOptions()) async throws {
+
+        // Check if WallpaperBridge is available
+        guard WallpaperBridge.isSupported() else {
+            // Fallback to file-based method
+            try await setWallpaperFallback(type, target: target)
+            return
+        }
+
+        let bridge = WallpaperBridge.sharedInstance()
+        var error: NSError?
+
+        let success: Bool
+        switch type {
+        case .staticImage(let data):
+            success = bridge.setStaticWallpaper(data, forTarget: WallpaperTarget(rawValue: target.rawValue)!, options: options.nsDictionary, error: &error)
+
+        case .livePhoto(let imageData, let videoData):
+            success = bridge.setLivePhotoWallpaperWithImageData(imageData, videoData: videoData, forTarget: WallpaperTarget(rawValue: target.rawValue)!, options: options.nsDictionary, error: &error)
+
+        case .video(let data):
+            success = bridge.setVideoWallpaper(data, forTarget: WallpaperTarget(rawValue: target.rawValue)!, options: options.nsDictionary, error: &error)
+        }
+
+        if !success {
+            let errMsg = error?.localizedDescription ?? "Unknown wallpaper error"
+            // Fallback to file-based
+            try await setWallpaperFallback(type, target: target)
+        }
+    }
+
+    /// Fallback to file-based wallpaper setting (original method)
+    private func setWallpaperFallback(_ type: WallpaperType, target: WallpaperTarget) async throws {
+        let wallpaperURL = try wallpaperURL
+        let fm = FileManager.default
+        try fm.createDirectory(at: wallpaperURL, withIntermediateDirectories: true)
+
+        let homeFilename = "HomeBackground.jpg"
+        let lockFilename = "LockBackground.jpg"
+
+        switch type {
+        case .staticImage(let data):
+            if target == .home || target == .both {
+                try data.write(to: wallpaperURL.appendingPathComponent(homeFilename), options: .atomic)
+            }
+            if target == .lock || target == .both {
+                try data.write(to: wallpaperURL.appendingPathComponent(lockFilename), options: .atomic)
+            }
+
+        case .livePhoto(let imageData, _):
+            // Save as HEIC for fallback
+            if target == .home || target == .both {
+                try imageData.write(to: wallpaperURL.appendingPathComponent(homeFilename.replacingOccurrences(of: ".jpg", with: ".heic")), options: .atomic)
+            }
+            if target == .lock || target == .both {
+                try imageData.write(to: wallpaperURL.appendingPathComponent(lockFilename.replacingOccurrences(of: ".jpg", with: ".heic")), options: .atomic)
+            }
+
+        case .video:
+            // Video not supported in fallback
+            throw SpringBoardError.wallpaperNotFound
+        }
+    }
+
+    /// Get current wallpaper info from SpringBoard
+    public func getCurrentWallpaperInfo(target: WallpaperTarget) async throws -> [String: Any]? {
+        guard WallpaperBridge.isSupported() else { return nil }
+
+        let bridge = WallpaperBridge.sharedInstance()
+        var error: NSError?
+        let info = bridge.currentWallpaperInfoForTarget(WallpaperTarget(rawValue: target.rawValue)!, error: &error)
+        return info as? [String: Any]
+    }
+
+    /// Remove wallpaper (reset to default)
+    public func removeWallpaper(target: WallpaperTarget) async throws {
+        guard WallpaperBridge.isSupported() else { return }
+
+        let bridge = WallpaperBridge.sharedInstance()
+        var error: NSError?
+        bridge.removeWallpaperForTarget(WallpaperTarget(rawValue: target.rawValue)!, error: &error)
+    }
+
     // MARK: - IconState.plist Operations
 
     /// Read current IconState.plist (layout, folders, positions)

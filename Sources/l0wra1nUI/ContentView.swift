@@ -373,11 +373,13 @@ struct WallpapersTabView: View {
 
     @State private var wallpapers: [Wallpaper] = []
     @State private var isLoading = false
-    @State private var selectedWallpaper: Wallpaper?
     @State private var showSetOptions = false
-    @State private var setTarget: WallpaperTarget = .home
-
-    enum WallpaperTarget { case home, lock, both }
+    @State private var selectedWallpaper: Wallpaper?
+    @State private var setTarget = SpringBoardFS.WallpaperTarget.both
+    @State private var showWallpaperTypePicker = false
+    @State private var pickedImageData: Data?
+    @State private var pickedVideoData: Data?
+    @State private var showError: String?
 
     var body: some View {
         ScrollView {
@@ -389,36 +391,138 @@ struct WallpapersTabView: View {
                             .font(.system(size: 18, weight: .bold))
                             .foregroundColor(.textOnLeather)
 
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 16)], spacing: 16) {
-                                ForEach(wallpapers) { wp in
-                                    WallpaperCard(wallpaper: wp) {
-                                        selectedWallpaper = wp
-                                        showSetOptions = true
-                                    }
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 16)], spacing: 16) {
+                            ForEach(wallpapers) { wp in
+                                WallpaperCard(wallpaper: wp) {
+                                    selectedWallpaper = wp
+                                    showSetOptions = true
                                 }
                             }
+                        }
                     }
                 }
                 .padding(.horizontal, 16)
 
-                // Add custom wallpaper
+                // Add custom wallpaper (GoldenNugget-style)
                 LeatherPanel(stitchEdges: .all) {
-                    Button(action: { /* Photo picker */ }) {
-                        HStack {
-                            Image(systemName: "plus.circle.fill")
-                                .font(.system(size: 24))
-                                .foregroundColor(.classicBlue)
-                            Text("Add from Photos")
-                                .font(.system(size: 17, weight: .medium))
-                                .foregroundColor(.textOnLeather)
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundColor(.textSubtle)
+                    VStack(spacing: 16) {
+                        Text("Set New Wallpaper")
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundColor(.textOnLeather)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                        // Type picker
+                        Picker("Type", selection: $showWallpaperTypePicker) {
+                            Text("Static Image").tag(false)
+                            Text("Live Photo").tag(true)
                         }
-                        .padding(.vertical, 8)
+                        .pickerStyle(.segmented)
+                        .padding(.horizontal, 4)
+
+                        // Photo/Video pickers
+                        VStack(spacing: 12) {
+                            PhotosPicker(selection: $pickedImageData, matching: .images, photoLibrary: .shared()) {
+                                HStack {
+                                    Image(systemName: "photo.on.rectangle")
+                                        .font(.system(size: 22))
+                                        .foregroundColor(.classicBlue)
+                                    Text(showWallpaperTypePicker ? "Select Live Photo (HEIC + MOV)" : "Select Image")
+                                        .font(.system(size: 17, weight: .medium))
+                                        .foregroundColor(.textOnLeather)
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundColor(.textSubtle)
+                                }
+                                .padding(.vertical, 12)
+                                .padding(.horizontal, 16)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 10)
+                                        .fill(Gradients2009.glossyButton)
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 10)
+                                                .stroke(Color.white.opacity(0.2), lineWidth: 1)
+                                        )
+                                )
+                            }
+
+                            if showWallpaperTypePicker {
+                                PhotosPicker(selection: $pickedVideoData, matching: .videos, photoLibrary: .shared()) {
+                                    HStack {
+                                        Image(systemName: "video.fill")
+                                            .font(.system(size: 22))
+                                            .foregroundColor(.classicBlue)
+                                        Text("Select Video Component (MOV)")
+                                            .font(.system(size: 17, weight: .medium))
+                                            .foregroundColor(.textOnLeather)
+                                        Spacer()
+                                        Image(systemName: "chevron.right")
+                                            .font(.system(size: 14, weight: .semibold))
+                                            .foregroundColor(.textSubtle)
+                                    }
+                                    .padding(.vertical, 12)
+                                    .padding(.horizontal, 16)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 10)
+                                            .fill(Gradients2009.glossyButton)
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 10)
+                                                    .stroke(Color.white.opacity(0.2), lineWidth: 1)
+                                            )
+                                    )
+                                }
+                            }
+
+                            // Video wallpaper option
+                            PhotosPicker(selection: $pickedVideoData, matching: .videos, photoLibrary: .shared()) {
+                                HStack {
+                                    Image(systemName: "film.fill")
+                                        .font(.system(size: 22))
+                                        .foregroundColor(.classicBlue)
+                                    Text("Set Video Wallpaper (Looping)")
+                                        .font(.system(size: 17, weight: .medium))
+                                        .foregroundColor(.textOnLeather)
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundColor(.textSubtle)
+                                }
+                                .padding(.vertical, 12)
+                                .padding(.horizontal, 16)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 10)
+                                        .fill(Gradients2009.glossyButton)
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 10)
+                                                .stroke(Color.white.opacity(0.2), lineWidth: 1)
+                                        )
+                                )
+                            }
+                        }
+
+                        // Target selector
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Target")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundColor(.textOnLeather)
+                            Picker("Target", selection: $setTarget) {
+                                Text("Lock Screen").tag(SpringBoardFS.WallpaperTarget.lock)
+                                Text("Home Screen").tag(SpringBoardFS.WallpaperTarget.home)
+                                Text("Both").tag(SpringBoardFS.WallpaperTarget.both)
+                            }
+                            .pickerStyle(.segmented)
+                        }
+                        .padding(.top, 8)
+
+                        // Apply button
+                        Button(action: { Task { await applySelectedWallpaper() } }) {
+                            Text("Apply Wallpaper")
+                                .font(.system(size: 17, weight: .semibold))
+                                .frame(maxWidth: .infinity)
+                        }
+                        .classicBlueButton()
+                        .disabled(pickedImageData == nil && pickedVideoData == nil)
                     }
-                    .buttonStyle(PlainButtonStyle())
                 }
                 .padding(.horizontal, 16)
 
@@ -436,12 +540,17 @@ struct WallpapersTabView: View {
             ActionSheet(
                 title: Text("Set '\(wp.name)' as"),
                 buttons: [
-                    .default(Text("Home Screen")) { Task { await setWallpaper(wp, target: .home) } },
-                    .default(Text("Lock Screen")) { Task { await setWallpaper(wp, target: .lock) } },
-                    .default(Text("Both")) { Task { await setWallpaper(wp, target: .both) } },
+                    .default(Text("Home Screen")) { Task { await setExistingWallpaper(wp, target: .home) } },
+                    .default(Text("Lock Screen")) { Task { await setExistingWallpaper(wp, target: .lock) } },
+                    .default(Text("Both")) { Task { await setExistingWallpaper(wp, target: .both) } },
                     .cancel()
                 ]
             )
+        }
+        .alert("Error", isPresented: .constant(showError != nil), presenting: showError) { _ in
+            Button("OK") { showError = nil }
+        } message: { error in
+            Text(error)
         }
     }
 
@@ -455,18 +564,49 @@ struct WallpapersTabView: View {
         }
     }
 
-    private func setWallpaper(_ wp: Wallpaper, target: WallpaperTarget) async {
+    private func applySelectedWallpaper() async {
         do {
-            let data = try Data(contentsOf: wp.url)
-            if target == .home || target == .both {
-                try await springBoardFS.setHomeWallpaper(data, filename: wp.url.lastPathComponent)
-            }
-            if target == .lock || target == .both {
-                try await springBoardFS.setLockWallpaper(data, filename: wp.url.lastPathComponent)
+            if showWallpaperTypePicker, let imageData = pickedImageData, let videoData = pickedVideoData {
+                // Live Photo
+                try await springBoardFS.setWallpaper(
+                    .livePhoto(imageData: imageData, videoData: videoData),
+                    target: setTarget,
+                    options: .init(perspectiveZoom: true)
+                )
+            } else if let imageData = pickedImageData {
+                // Static image
+                try await springBoardFS.setWallpaper(
+                    .staticImage(imageData),
+                    target: setTarget,
+                    options: .init(perspectiveZoom: true)
+                )
+            } else if let videoData = pickedVideoData {
+                // Video wallpaper
+                try await springBoardFS.setWallpaper(
+                    .video(videoData),
+                    target: setTarget,
+                    options: .init(perspectiveZoom: false)
+                )
             }
             await springBoardFS.respring()
+            pickedImageData = nil
+            pickedVideoData = nil
         } catch {
-            // Handle error
+            showError = "Failed to set wallpaper: \(error.localizedDescription)"
+        }
+    }
+
+    private func setExistingWallpaper(_ wp: Wallpaper, target: SpringBoardFS.WallpaperTarget) async {
+        do {
+            let data = try Data(contentsOf: wp.url)
+            try await springBoardFS.setWallpaper(
+                .staticImage(data),
+                target: target,
+                options: .init(perspectiveZoom: true)
+            )
+            await springBoardFS.respring()
+        } catch {
+            showError = "Failed to set wallpaper: \(error.localizedDescription)"
         }
     }
 }
