@@ -1,0 +1,178 @@
+name: Build l0wra1n IPA (Unsigned)
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  PROJECT_NAME: l0wra1n
+  SCHEME: l0wra1n
+  CONFIGURATION: Release
+  XCODE_VERSION: "16.0"
+  IOS_DEPLOYMENT_TARGET: "16.0"
+
+jobs:
+  build:
+    name: Build Unsigned IPA
+    runs-on: macos-14
+    timeout-minutes: 45
+    permissions:
+      contents: write
+
+    steps:
+      # 1. Checkout
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. Select Xcode
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_${{ env.XCODE_VERSION }}.app
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      # 3. Cache SPM dependencies
+      - name: Cache SPM Dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.swiftpm/cache
+            ${{ env.PROJECT_NAME }}/.build
+          key: spm-${{ runner.os }}-${{ hashFiles('**/Package.resolved') }}
+          restore-keys: spm-${{ runner.os }}-
+
+      # 4. Resolve dependencies
+      - name: Resolve Swift Package Dependencies
+        run: |
+          cd ${{ env.PROJECT_NAME }}
+          xcodebuild -resolvePackageDependencies \
+            -scheme ${{ env.SCHEME }} \
+            -configuration ${{ env.CONFIGURATION }}
+
+      # 5. Build Archive (NO CODE SIGNING)
+      - name: Build Archive (Unsigned)
+        run: |
+          cd ${{ env.PROJECT_NAME }}
+          xcodebuild archive \
+            -scheme ${{ env.SCHEME }} \
+            -configuration ${{ env.CONFIGURATION }} \
+            -archivePath ../build/${{ env.PROJECT_NAME }}.xcarchive \
+            -destination "generic/platform=iOS" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            | xcbeautify || exit ${PIPESTATUS[0]}
+
+      # 6. Export IPA (Unsigned)
+      - name: Export IPA (Unsigned)
+        run: |
+          cat > ExportOptions.plist << 'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>compileBitcode</key>
+              <false/>
+              <key>destination</key>
+              <string>export</string>
+              <key>generateAppStoreInformation</key>
+              <false/>
+              <key>method</key>
+              <string>development</string>
+              <key>signingStyle</key>
+              <string>manual</string>
+              <key>stripSwiftSymbols</key>
+              <true/>
+              <key>thinning</key>
+              <string>&lt;none&gt;</string>
+          </dict>
+          </plist>
+          EOF
+
+          cd ${{ env.PROJECT_NAME }}
+          xcodebuild -exportArchive \
+            -archivePath ../build/${{ env.PROJECT_NAME }}.xcarchive \
+            -exportPath ../build \
+            -exportOptionsPlist ../ExportOptions.plist \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY="" \
+            | xcbeautify || exit ${PIPESTATUS[0]}
+
+      # 7. Find & rename IPA
+      - name: Prepare IPA Artifact
+        id: ipa
+        run: |
+          IPA_PATH=$(find ../build -name "*.ipa" | head -1)
+          if [ -z "$IPA_PATH" ]; then
+            echo "IPA not found!"
+            ls -la ../build/
+            exit 1
+          fi
+          VERSION=$(date +"%Y%m%d-%H%M")
+          if [ -n "${{ github.ref_name }}" ] && [[ "${{ github.ref_name }}" == v* ]]; then
+            VERSION="${{ github.ref_name }}"
+          fi
+          NEW_NAME="${{ env.PROJECT_NAME }}-${VERSION}.ipa"
+          cp "$IPA_PATH" "../build/$NEW_NAME"
+          echo "ipa_path=../build/$NEW_NAME" >> $GITHUB_OUTPUT
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+
+      # 8. Upload IPA artifact
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: l0wra1n-ipa
+          path: ${{ steps.ipa.outputs.ipa_path }}
+          retention-days: 30
+
+      # 9. Create Release on tag
+      - name: Create Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.ipa.outputs.ipa_path }}
+          name: l0wra1n ${{ steps.ipa.outputs.version }}
+          tag_name: ${{ github.ref_name }}
+          body: |
+            ## l0wra1n ${{ steps.ipa.outputs.version }}
+
+            **Unsigned IPA** — install via SideStore / AltStore / LiveContainer (they re-sign on device).
+
+            **Installation:**
+            1. Download `l0wra1n.ipa` below
+            2. Open SideStore/AltStore/LiveContainer → Import IPA
+            3. App installs with YOUR Apple ID cert (7-day free / 1-year paid)
+            4. Open l0wra1n → allow sandbox escape → apply themes
+
+            **Requirements:** iPhone on iOS 16.0–27.3 RC
+
+            **Built from:** ${{ github.sha }}
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # 10. PR test build (simulator only)
+  test-build:
+    name: Test Build (Simulator)
+    runs-on: macos-14
+    timeout-minutes: 20
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_${{ env.XCODE_VERSION }}.app
+      - name: Build Test (Simulator, No Sign)
+        run: |
+          cd ${{ env.PROJECT_NAME }}
+          xcodebuild build \
+            -scheme ${{ env.SCHEME }} \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,name=iPhone 15" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY="" \
+            | xcbeautify
