@@ -8,12 +8,16 @@ Built on **hotd0g** sandbox escape (iOS 15–27.3 RC) — userspace only, no ker
 
 | Feature | Status |
 |---------|--------|
+| **Custom app icons** — pick photo → auto square crop → apply per app | ✅ |
+| **Per-app backup/restore** — original icons auto-backed up, restore single or all | ✅ |
+| **Full layout backup** — IconState.plist + IconCache + metadata | ✅ |
 | **Icon packs** — download & apply ZIP themes | ✅ |
 | **Wallpaper setter** — home/lock/both | ✅ |
-| **SpringBoard backup/restore** | ✅ |
 | **2009 skeuomorphic UI** — leather, stitching, brushed metal, glossy buttons | ✅ |
 | **SideStore/AltStore/LiveContainer install** | ✅ |
 | **No kernel, no jailbreak, no brick risk** | ✅ |
+
+> **Note on "hiding" apps:** Sandbox escape can't hide app icons from SpringBoard (needs kernel tweak). You *can* replace icons with transparent/blank ones or move apps via IconState.plist.
 
 ## 📱 Requirements
 

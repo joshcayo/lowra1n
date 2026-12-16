@@ -11,6 +11,7 @@ import l0wra1nCore
 struct ContentView: View {
     @EnvironmentObject var iconPackManager: IconPackManager
     @EnvironmentObject var springBoardFS: SpringBoardFS
+    @EnvironmentObject var customIconManager: CustomIconManager
 
     @State private var selectedTab = 0
     @State private var showBackupAlert = false
@@ -48,6 +49,8 @@ struct ContentView: View {
                 TabBar2009(selectedIndex: $selectedTab, tabs: [
                     ("Themes", "square.grid.2x2.fill"),
                     ("Wallpapers", "photo.fill"),
+                    ("Custom Icons", "photo.badge.plus"),
+                    ("Backups", "externaldrive.fill"),
                     ("Packs", "cube.box.fill"),
                     ("Settings", "gearshape.fill")
                 ])
@@ -58,10 +61,14 @@ struct ContentView: View {
                         .tag(0)
                     WallpapersTabView()
                         .tag(1)
-                    PacksTabView()
+                    CustomIconCreatorView()
                         .tag(2)
-                    SettingsTabView()
+                    BackupsManagementView()
                         .tag(3)
+                    PacksTabView()
+                        .tag(4)
+                    SettingsTabView()
+                        .tag(5)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
             }

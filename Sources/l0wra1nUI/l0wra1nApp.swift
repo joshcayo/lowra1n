@@ -12,12 +12,14 @@ import l0wra1nCore
 struct l0wra1nApp: App {
     @StateObject private var iconPackManager = IconPackManager.shared
     @StateObject private var springBoardFS = SpringBoardFS.shared
+    @StateObject private var customIconManager = CustomIconManager.shared
 
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environmentObject(iconPackManager)
                 .environmentObject(springBoardFS)
+                .environmentObject(customIconManager)
                 .onAppear {
                     // Prepare sandbox escape on launch
                     Task {
