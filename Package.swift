@@ -23,7 +23,10 @@ let package = Package(
         .executableTarget(
             name: "l0wra1nApp",
             dependencies: ["l0wra1nCore"],
-            path: "Sources/l0wra1nUI"
+            path: "Sources/l0wra1nUI",
+            plist: [
+                "CFBundleIdentifier": "com.joshcayo.l0wra1n",
+            ],
         ),
         .testTarget(
             name: "l0wra1nTests",
